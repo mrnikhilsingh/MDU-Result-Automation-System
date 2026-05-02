@@ -1,7 +1,10 @@
 import time
+import re
 import pandas as pd
 from selenium import webdriver
 from selenium.webdriver.common.by import By
+from selenium.webdriver.support.ui import WebDriverWait
+from selenium.webdriver.support import expected_conditions as EC
 from openpyxl import load_workbook
 
 # -------- CONFIG --------
@@ -18,9 +21,23 @@ def extract_full_result(driver):
     try:
         # -------- NAME & FATHER NAME --------
         try:
-            name = driver.find_element(By.ID, "lblStudentName").text
+            name = wait.until(
+                EC.presence_of_element_located(
+                    (
+                        By.ID,
+                        "lblStudentName",
+                    )
+                )
+            ).text.strip()
 
-            father = driver.find_element(By.ID, "lblFatherName").text
+            father = wait.until(
+                EC.presence_of_element_located(
+                    (
+                        By.ID,
+                        "lblFatherName",
+                    )
+                )
+            ).text.strip()
 
             result["CANDIDATE'S NAME"] = name
             result["FATHER'S NAME"] = father
@@ -30,39 +47,105 @@ def extract_full_result(driver):
 
         # -------- SUBJECT TABLE --------
         # Combine tag name with class dots
-        selector = "table.format.content.table_mdm.border.border_with1px"
-        table = driver.find_element(By.CSS_SELECTOR, selector)
+        table = wait.until(
+            EC.presence_of_element_located(
+                (
+                    By.CSS_SELECTOR,
+                    "table.format.content.table_mdm.border.border_with1px",
+                )
+            )
+        )
         rows = table.find_elements(By.TAG_NAME, "tr")
 
         for r in rows[1:]:  # skip header
-            cols = r.find_elements(By.TAG_NAME, "td")
+            try:
+                cols = r.find_elements(By.TAG_NAME, "td")
 
-            if len(cols) < 2:
+                # Skip invalid / empty / summary rows
+                if len(cols) < 2:
+                    continue
+
+                subject_raw = cols[0].text.strip()
+
+                if not subject_raw:
+                    continue
+
+                # Skip rows like Result / Reappear / Total
+                if (
+                    "Result" in subject_raw
+                    or "Reappear" in subject_raw
+                    or "Total" in subject_raw
+                ):
+                    continue
+
+                parts = subject_raw.split()
+
+                if not parts:
+                    continue
+
+                subject_code = parts[0]
+
+                total_text = cols[-1].text.strip()
+
+                # Extract numeric marks from both:
+                # PASS: 057 B+ 07.00
+                # FAIL: 036F F
+                match = re.search(r"\d+", total_text)
+
+                if match:
+                    marks = int(match.group())
+
+                    # Minor Subject
+                    if subject_code.endswith("MI01"):
+                        result["MINOR"] = marks
+
+                    # MDC Subject
+                    elif subject_code.endswith("MD01"):
+                        result["MDC"] = marks
+
+                    # Regular subjects
+                    else:
+                        result[subject_code] = marks
+
+                # If any subject contains F → overall FAIL
+                if re.search(r"\d+F", total_text):
+                    result["TOTAL"] = "REP"
+
+            except Exception:
                 continue
-
-            subject_code = cols[0].text.strip().split()[0]
-            total_text = cols[-1].text.strip()
-
-            # Example: "057 B+ 07.00" → 57
-            marks = total_text.split()[0]
-
-            if marks.isdigit():
-                result[subject_code] = int(marks)
 
         # -------- TOTAL MARKS --------
         try:
-            total_marks = driver.find_element(By.ID, "rptMarks_ctl08_lblTotal").text
+            # Only fetch total if not already marked FAIL
+            if result.get("TOTAL") != "FAIL":
+                total_marks = wait.until(
+                    EC.presence_of_element_located((By.ID, "rptMarks_ctl08_lblTotal"))
+                ).text.strip()
 
-            result["TOTAL"] = int(total_marks)
-            result.pop("Total", None)
+                result["TOTAL"] = int(total_marks)
 
         except:
-            print("⚠️ Total marks not found")
+            # If total row missing, student is likely FAIL
+            result["TOTAL"] = "REP"
+
+        # Remove duplicate Total key if present
+        result.pop("Total", None)
 
     except Exception as e:
         print("❌ Extraction Error:", e)
 
     return result
+
+
+# -------- SAFE CLICK FUNCTION --------
+def safe_click(wait, by, value, retries=3):
+    for i in range(retries):
+        try:
+            wait.until(EC.element_to_be_clickable((by, value))).click()
+            return True
+        except:
+            time.sleep(2)
+    return False
 
 
 # -------- LOAD EXCEL --------
@@ -72,7 +155,7 @@ ws = wb.active
 
 # -------- START DRIVER --------
 driver = webdriver.Chrome()
-driver.get(URL)
+wait = WebDriverWait(driver, 10)
 
 # -------- MAIN LOOP --------
 for idx, row in df.iterrows():
@@ -87,24 +170,20 @@ for idx, row in df.iterrows():
     print(f"\n🔍 Processing Roll: {roll_no}, Reg: {reg_no}")
 
     driver.get(URL)
-    time.sleep(2)
+    time.sleep(1)
 
     try:
         # Enter details
         driver.find_element(By.ID, "txtRollNo").send_keys(roll_no)
         driver.find_element(By.ID, "txtRegistrationNo").send_keys(reg_no)
 
-        time.sleep(2)
-
         # Click buttons
-        driver.find_element(By.ID, "cmdbtnProceed").click()
-        time.sleep(4)
+        wait.until(EC.element_to_be_clickable((By.ID, "cmdbtnProceed"))).click()
 
-        driver.find_element(By.ID, "imgComfirm").click()
-        time.sleep(4)
+        wait.until(EC.element_to_be_clickable((By.ID, "imgComfirm"))).click()
 
-        driver.find_element(By.ID, "rptMain_ctl01_lnkView").click()
-        time.sleep(3)
+        wait.until(EC.presence_of_element_located((By.ID, "rptMain_ctl01_lnkView")))
+        wait.until(EC.element_to_be_clickable((By.ID, "rptMain_ctl01_lnkView"))).click()
 
         # Check if result exists
         if "No Record Found" in driver.page_source:

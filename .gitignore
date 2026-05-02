@@ -2,5 +2,6 @@ chromedriver.exe
 Student_Lists.xlsx
 /chromedriver-win64
 Updated_Result.xlsx
+~$Student_Lists.xlsx
 ~$Updated_Result.xlsx
 log.txt
