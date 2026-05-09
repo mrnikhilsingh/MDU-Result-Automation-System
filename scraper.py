@@ -93,23 +93,25 @@ def extract_full_result(driver):
                 match = re.search(r"\d+", total_text)
 
                 if match:
-                    marks = int(match.group())
+                    marks_num = int(match.group())
+                    is_fail = bool(re.search(r"\d+F", total_text))
+                    marks_value = f"{marks_num} F" if is_fail else marks_num
 
                     # Minor Subject
                     if subject_code.endswith("MI01"):
-                        result["MINOR"] = marks
+                        result["MINOR"] = marks_value
 
                     # MDC Subject
                     elif subject_code.endswith("MD01"):
-                        result["MDC"] = marks
+                        result["MDC"] = marks_value
 
                     # Regular subjects
                     else:
-                        result[subject_code] = marks
+                        result[subject_code] = marks_value
 
-                # If any subject contains F → overall FAIL
-                if re.search(r"\d+F", total_text):
-                    result["TOTAL"] = "REP"
+                    # If any subject contains F → overall REP
+                    if is_fail:
+                        result["TOTAL"] = "REP"
 
             except Exception:
                 continue
