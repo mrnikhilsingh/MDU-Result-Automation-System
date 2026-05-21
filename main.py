@@ -1,10 +1,10 @@
 # main.py
 # App entry point, runs GUI
 
-import tkinter as tk
+import customtkinter as ctk
 from gui.gui import ResultScraperGUI
 
 if __name__ == "__main__":
-    root = tk.Tk()
+    root = ctk.CTk()
     app = ResultScraperGUI(root)
     root.mainloop()

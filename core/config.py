@@ -5,7 +5,7 @@
 #  APP METADATA
 # ─────────────────────────────────────────────
 APP_NAME = "Automated University Result Fetching System"
-APP_VERSION = "v1.0.0"
+APP_VERSION = "v1.1.0"
 APP_AUTHOR = "Nikhil Singh"
 APP_DESCRIPTION = "MDU Portal Result Scraper using Selenium + Pandas"
 CREATED_DATE = "2026-05-14"
