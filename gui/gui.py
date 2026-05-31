@@ -52,6 +52,7 @@ class ResultScraperGUI:
         self._failed = 0
         self._total = 0
         self._log_count = 0
+        self._is_scraping = False
 
         # Load icon images
         image_path = os.path.join(
@@ -705,6 +706,11 @@ class ResultScraperGUI:
     #  THREADING
     # ─────────────────────────────────────────
     def start_scraping_thread(self):
+        # Prevent multiple concurrent requests
+        if self._is_scraping:
+            messagebox.showwarning("Warning", "Scraping is already in progress.")
+            return
+
         inp = self._get_entry(self.input_entry)
         out = self._get_entry(self.output_entry)
 
@@ -715,6 +721,7 @@ class ResultScraperGUI:
             messagebox.showerror("Error", "Please select an output file path.")
             return
 
+        self._is_scraping = True
         self.start_btn.configure(
             text="Working...",
             image=self.loading_icon,
@@ -722,7 +729,6 @@ class ResultScraperGUI:
             fg_color=AMBER,
             hover_color=AMBER,
             text_color="#ffffff",
-            state="disabled",
         )
         self._set_status("running", GREEN_HI, "#1a3c1a")
         self.clear_logs()
@@ -764,6 +770,7 @@ class ResultScraperGUI:
             messagebox.showerror("Error", f"An error occurred:\n{str(e)}")
 
         finally:
+            self._is_scraping = False
             self.start_btn.configure(
                 text="Start Scraping",
                 image=self.play_icon,
@@ -771,7 +778,6 @@ class ResultScraperGUI:
                 fg_color=GREEN_BG,
                 hover_color=GREEN_HOVER,
                 text_color="#ffffff",
-                state="normal",
             )
 
 
